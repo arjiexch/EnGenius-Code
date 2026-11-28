@@ -1,6 +1,6 @@
 ﻿#include "modules/user_accounts_security.hpp" // Auth, MFA, user profiles, privacy, and admin view
 #include "modules/advancedcalculator.hpp"     // ENGINEERING CALCULATOR
-#include "modules/messaging_platform.hpp"     // TEAM COLLABORATION, MESSAGING & ONLINE TUTOR
+#include "modules/messaging_and_online_tutor.hpp"     // TEAM COLLABORATION, MESSAGING & ONLINE TUTOR
 #include "modules/ai_assistant.hpp"           // AI INTEGRATION (Formula & study assistant)
 #include "modules/schedule_planner.hpp"       // OFFLINE MODE, NOTES & SCHEDULE PLANNER
 #include "modules/cloud_storage.hpp"          // CLOUD STORAGE
