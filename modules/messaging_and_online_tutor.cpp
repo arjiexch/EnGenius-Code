@@ -1149,6 +1149,21 @@ void commsRemove(vector<string>& v, const string& user) {
 
 string commsDash(const string& s) { return s.empty() ? string("-") : s; }
 
+// Looks up a registered account in data/users.txt (ignores upper/lower case).
+// Returns the exact username saved at sign-up, or "" if no such account exists.
+string findAccount(const string& name) {
+    string wanted = lowerText(trimText(name));
+    if (wanted.empty() || wanted.find(',') != string::npos) return "";
+    ifstream in("data/users.txt");
+    string line;
+    while (getline(in, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (line.empty()) continue;
+        string stored = splitBar(line)[0];
+        if (lowerText(stored) == wanted) return stored;
+    }
+    return "";
+}
 // ============================================================================
 //  TEAM COLLABORATION: data
 // ============================================================================
@@ -1302,7 +1317,9 @@ void wsAddTask(const WsSpace& sp, const string& user) {
     if (title.empty()) { cout << "[TEAM COLLABORATION] Task title cannot be empty.\n"; return; }
     string assignee = trimText(readLn("Assign to (username, blank = anyone): "));
     if (!assignee.empty()) {
-        if (!commsValidName(assignee)) { cout << "Invalid username.\n"; return; }
+        string real = findAccount(assignee);
+        if (real.empty()) { cout << "[TEAM COLLABORATION] No account named '" << assignee << "' exists.\n"; return; }
+        assignee = real;
         if (!wsPublic(sp) && !commsHas(sp.members, assignee)) {
             cout << "[TEAM COLLABORATION] " << assignee << " is not a member of this workspace. Add them first.\n";
             return;
@@ -1405,7 +1422,9 @@ bool wsManageMembers(const string& wsName, const string& user) {
 
         if (c == 1) {
             string name = trimText(readLn("Username to add: "));
-            if (!commsValidName(name)) { cout << "Invalid username.\n"; continue; }
+            string real = findAccount(name);
+            if (real.empty()) { cout << "No account named '" << name << "' exists.\n"; continue; }
+            name = real;
             if (commsHas(sp->members, name)) { cout << name << " is already a member.\n"; continue; }
             sp->members.push_back(name);
             wsSaveSpaces(spaces);
@@ -1482,8 +1501,9 @@ void wsCreate(const string& user) {
     sp.members.push_back(user);
     string list = readLn("Add members (usernames separated by commas, blank = none yet): ");
     for (const string& m : commsSplitList(list)) {
-        if (!commsValidName(m)) { cout << "Skipped invalid username '" << m << "'.\n"; continue; }
-        if (!commsHas(sp.members, m)) sp.members.push_back(m);
+        string real = findAccount(m);
+        if (real.empty()) { cout << "Skipped '" << m << "': no such account.\n"; continue; }
+        if (!commsHas(sp.members, real)) sp.members.push_back(real);
     }
     spaces.push_back(sp);
     wsSaveSpaces(spaces);
@@ -1786,7 +1806,9 @@ void chatOpen(const string& user, const ChatConv& conv) {
 // MESSAGING PLATFORM: Starts a direct message to another user
 void chatNewDirect(const string& user) {
     string to = trimText(readLn("Send to (username): "));
-    if (!commsValidName(to)) { cout << "[MESSAGING] Invalid username.\n"; return; }
+    string real = findAccount(to);
+    if (real.empty()) { cout << "[MESSAGING] No account named '" << to << "' exists. Message not sent.\n"; return; }
+    to = real;
     if (sameUser(to, user)) { cout << "[MESSAGING] You cannot message yourself.\n"; return; }
     string text = cleanField(readLn("Message: "));
     if (text.empty()) { cout << "[MESSAGING] Message cannot be empty.\n"; return; }
@@ -1808,8 +1830,9 @@ void chatCreateGroup(const string& user) {
     g.members.push_back(user);
     string list = readLn("Members (usernames separated by commas): ");
     for (const string& m : commsSplitList(list)) {
-        if (!commsValidName(m)) { cout << "Skipped invalid username '" << m << "'.\n"; continue; }
-        if (!commsHas(g.members, m)) g.members.push_back(m);
+        string real = findAccount(m);
+        if (real.empty()) { cout << "Skipped '" << m << "': no such account.\n"; continue; }
+        if (!commsHas(g.members, real)) g.members.push_back(real);
     }
     groups.push_back(g);
     chatSaveGroups(groups);
@@ -1844,7 +1867,9 @@ void chatManageGroups(const string& user) {
 
         if (isCreator && c == 1) {
             string m = trimText(readLn("Username to add: "));
-            if (!commsValidName(m)) { cout << "Invalid username.\n"; continue; }
+            string real = findAccount(m);
+            if (real.empty()) { cout << "No account named '" << m << "' exists.\n"; continue; }
+            m = real;
             if (commsHas(g.members, m)) { cout << m << " is already in the group.\n"; continue; }
             g.members.push_back(m);
             chatSaveGroups(groups);

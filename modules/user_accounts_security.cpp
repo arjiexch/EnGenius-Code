@@ -375,9 +375,9 @@ bool saveSessionProfile(const Session& s) {
 void viewAllUsersAdmin() {
     ifstream in("data/users.txt");
     cout << "\n--- ADMIN: REGISTERED ACCOUNTS ---\n";
-    cout << left << setw(16) << "Username" << setw(12) << "Role"
-         << right << setw(12) << "Wallet" << "  " << left << "Profile\n";
-    cout << string(62, '-') << "\n";
+    cout << left << setw(22) << "Username" << setw(8) << "Role"
+         << right << setw(8) << "Wallet" << "  " << left << "Profile\n";
+    cout << string(50, '-') << "\n";
 
     string line;
     while (getline(in, line)) {
@@ -392,7 +392,7 @@ void viewAllUsersAdmin() {
         getline(ss, priv, '|');
 
         string shownBio = (priv == "1") ? "[Private]" : bio;
-        cout << left << setw(16) << u << setw(12) << role
-             << right << setw(12) << bal << "  " << left << shownBio << "\n";
+        cout << left << setw(22) << u << setw(8) << role
+             << right << setw(8) << bal << "  " << left << shownBio << "\n";
     }
 }

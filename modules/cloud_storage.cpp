@@ -392,9 +392,9 @@ void viewShares(const string& username) {
         return;
     }
 
-    cout << left << setw(17) << "Date" << setw(20) << "File" << setw(14) << "Owner"
-         << setw(14) << "Shared With" << setw(6) << "Perm" << "Sync\n";
-    cout << string(77, '-') << "\n";
+    cout << left << setw(17) << "Date" << setw(20) << "File" << setw(22) << "Owner"
+         << setw(22) << "Shared With" << setw(8) << "Perm" << "Sync\n";
+    cout << string(98, '-') << "\n";
 
     bool any = false;
     string line;
@@ -402,8 +402,8 @@ void viewShares(const string& username) {
         if (line.empty()) continue;
         map<string, string> f = parseShareLine(line);
         if (f["owner"] != username && f["shared_with"] != username) continue;
-        cout << left << setw(17) << f["time"] << setw(20) << f["file"] << setw(14) << f["owner"]
-             << setw(14) << f["shared_with"] << setw(6) << f["perm"] << f["sync"] << "\n";
+            cout << left << setw(17) << f["time"] << setw(20) << f["file"] << setw(22) << f["owner"]
+             << setw(22) << f["shared_with"] << setw(8) << f["perm"] << f["sync"] << "\n";
         any = true;
     }
     if (!any) cout << "You have no shares yet.\n";
