@@ -92,8 +92,8 @@ void viewSchedule() {
         cout << "No schedule items yet.\n";
         return;
     }
-    cout << left << setw(14) << "Date" << setw(14) << "Type"
-         << setw(16) << "Owner" << "Title\n";
+    cout << left << setw(14) << "Date" << setw(18) << "Type"
+         << setw(20) << "Owner" << "Title\n";
     cout << string(66, '-') << "\n";
 
     string line;

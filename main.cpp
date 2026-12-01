@@ -49,7 +49,7 @@ void printMenuItem(int number, const string& label) {
 
 // Draws the dashboard header and the menu options allowed for the user's role
 void printDashboard(const Session& session) {
-    const string divider(46, '=');
+    const string divider(54, '=');
     cout << "\n" << divider << "\n";
     cout << " ENGENIUS SUITE | User: " << session.username
          << " | Role: " << session.role << "\n";
