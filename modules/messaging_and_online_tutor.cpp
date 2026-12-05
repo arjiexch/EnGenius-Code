@@ -1,4 +1,5 @@
-﻿#include "messaging_and_online_tutor.hpp" // Declares workspace, messaging, and tutor functions
+﻿#include "messaging_and_online_tutor.hpp"
+#include "admin_panel.hpp" // Declares workspace, messaging, and tutor functions
 #include <algorithm> // Provides transform for case-insensitive text
 #include <cctype>  // Provides tolower and isspace
 #include <cstdlib> // Provides strtod
@@ -33,7 +34,7 @@ namespace { // Private helpers for workspace, messaging, and online tutors
 //    tutor_reviews.txt   tutorId|student|rating|bookingNo|comment
 // ============================================================================
 
-constexpr double PLATFORM_FEE = 0.10; // 10% platform fee on tutor payouts
+#define PLATFORM_FEE (getCommissionRate())
 constexpr int    PASS_SCORE   = 80;   // skill assessment pass mark (percent)
 
 struct TutorProfile {
@@ -428,6 +429,7 @@ string nextTutorId(const vector<TutorProfile>& list) {
 // ONLINE TUTOR: Displays tutor profiles, verification badges, ratings, and rates
 void showTutors(const vector<TutorProfile>& list) {
     cout << "\n--- ONLINE TUTOR DIRECTORY ---\n";
+    cout << "Platform commission: " << commissionText() << " of every booking (deducted from the tutor's payout)\n";
     if (list.empty()) { cout << "No tutors yet.\n"; return; }
     for (const auto& t : list) {
         double avgRating = (t.ratingCount > 0) ? (t.ratingSum / t.ratingCount) : 0.0;
@@ -438,6 +440,7 @@ void showTutors(const vector<TutorProfile>& list) {
              << " | Slot: " << t.scheduleSlot
              << " | Rating: " << rt.str() << "/5.0 (" << t.ratingCount << ")\n";
         cout << "     Verification & Badges: " << t.verificationStatus << "\n";
+        cout << "Platform commission: " << commissionText() << " of every booking (deducted from the tutor's payout)\n";
     }
 }
 
@@ -610,6 +613,8 @@ void clientBook(Session& me, TutorStore& st, int maxHours) {
     }
     cout << "\nSecure payment: " << money(total) << " (" << hours << " h x " << money(t->hourlyRate) << ")\n"
          << "The amount is held until you confirm the session is complete.\n";
+         cout << "Admin commission (" << commissionText() << "): " << money(total * PLATFORM_FEE)
+        << "  |  Tutor receives: " << money(total * (1.0 - PLATFORM_FEE)) << "\n";
     if (!askYN("Confirm payment")) { cout << "Payment cancelled.\n"; return; }
 
     me.walletBalance -= total;
@@ -931,7 +936,7 @@ void tutorEarnings(Session& me, TutorStore& st) {
         cout << "Wallet balance                   : " << money(me.walletBalance) << "\n";
         cout << "Held until student confirms      : " << money(held) << "\n";
         cout << "Ready to withdraw (gross)        : " << money(ready) << "\n";
-        cout << "Platform fee (" << static_cast<int>(PLATFORM_FEE * 100) << "%)                : " << money(ready * PLATFORM_FEE) << "\n";
+        cout << "Platform commission (" << commissionText() << ")       : " << money(ready * PLATFORM_FEE) << "\n";
         cout << "Ready to withdraw (net)          : " << money(ready * (1.0 - PLATFORM_FEE)) << "\n";
         cout << "Already paid out (net, all time) : " << money(paid * (1.0 - PLATFORM_FEE)) << "\n";
         cout << "\n[1] Withdraw net earnings to my wallet\n[0] Back\n";
@@ -1042,7 +1047,7 @@ void adminPaymentsOverview(const TutorStore& st) {
     cout << "\n  Held (booked)                : " << money(held) << "\n";
     cout << "  Completed, awaiting payout   : " << money(ready) << "\n";
     cout << "  Paid out to tutors (gross)   : " << money(paid) << "\n";
-    cout << "  Platform fee earned          : " << money(paid * PLATFORM_FEE) << "\n";
+    cout << "  Admin commission earned (" << commissionText() << ") : " << money(paid * PLATFORM_FEE) << "\n";
     cout << "  Refunds waiting for students : " << money(refundPending) << "\n";
     cout << "  Refunded                     : " << money(refunded) << "\n";
 }
@@ -1052,6 +1057,7 @@ void adminTutorHub(Session& me, TutorStore& st) {
     int choice = -1;
     while (choice != 0) {
         tutorBanner("TUTOR ADMINISTRATION  -  " + me.username);
+        cout << "Admin commission: " << commissionText() << " of every tutor booking\n";
         int pending = 0;
         for (const auto& t : st.tutors) {
             Verif v = parseVerif(t.verificationStatus);

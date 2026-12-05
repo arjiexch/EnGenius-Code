@@ -5,7 +5,8 @@
 #include "modules/schedule_planner.hpp"       // OFFLINE MODE, NOTES & SCHEDULE PLANNER
 #include "modules/cloud_storage.hpp"          // CLOUD STORAGE
 #include "modules/spreadsheet.hpp"            // ENGINEERING FORMULA SHEET
-#include "modules/input_utils.hpp"            // Shared safe input helpers
+#include "modules/input_utils.hpp"      
+#include "modules/admin_panel.hpp"      // Shared safe input helpers
 #include <iomanip>  // Provides fixed, setprecision, setw, left
 #include <iostream> // Provides cout
 #include <sstream>  // Provides ostringstream for money formatting
@@ -85,11 +86,8 @@ void showDashboard(Session& session) {
             case DASH_SPREADSHEET:  runSpreadsheetModule(); break;
             case DASH_PROFILE:      manageProfileAndPrivacy(session); break;
             case DASH_ADMIN:
-                if (session.role == "Admin") {
-                    viewAllUsersAdmin();
-                } else {
-                    cout << "Access denied: Admin role required.\n";
-                }
+                if (session.role == "Admin") runAdminPanel(session);
+                else cout << "Access denied: Admin role required.\n";
                 break;
             case DASH_LOGOUT:
                 session = Session{}; // Resets every field (username, role, bio, privacy, wallet, loggedIn)
