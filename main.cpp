@@ -63,9 +63,11 @@ void printDashboard(const Session& session) {
     printMenuItem(DASH_TUTOR,      "Online Tutor (Profiles, Booking, Pay, Rate)");
     printMenuItem(DASH_AI_HELPER,  "AI Integration (Engineering & Study Helper)");
     printMenuItem(DASH_SPREADSHEET,"Engineering Formula Sheet");
-    printMenuItem(DASH_PROFILE,    "User Profile, Privacy & Wallet");
+    printMenuItem(DASH_PROFILE,    "User Profile, Privacy & Safety");
     if (session.role == "Admin") {
-        printMenuItem(DASH_ADMIN,  "Admin Panel (View Users)");
+        int waiting = pendingAdminRequests();
+        printMenuItem(DASH_ADMIN, "Admin Panel" +
+            (waiting > 0 ? " (" + to_string(waiting) + " request(s) waiting)" : string("")));
     }
     printMenuItem(DASH_LOGOUT,     "Logout");
 }
@@ -73,6 +75,7 @@ void printDashboard(const Session& session) {
 // Displays main dashboard and routes every feature menu option
 void showDashboard(Session& session) {
     bool running = true;
+    showLoginNotices(session);
     while (running) {
         printDashboard(session);
 

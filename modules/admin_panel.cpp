@@ -1,6 +1,6 @@
 #include "admin_panel.hpp"  // Declares runAdminPanel() and helpers
 #include "input_utils.hpp"  // Shared safe input helpers
-#include <algorithm> // Provides transform
+#include <algorithm> // Provides transform, find, remove
 #include <cctype>    // Provides tolower
 #include <cmath>     // Provides isfinite, floor
 #include <cstdlib>   // Provides strtod
@@ -23,6 +23,7 @@ const char* SUSPENDED_FILE  = "data/suspended.txt";
 const char* AUDIT_FILE      = "data/admin_audit.log";
 const char* ANNOUNCE_FILE   = "data/announcements.txt";
 const char* SETTINGS_FILE   = "data/settings.txt";
+const char* REQUESTS_FILE   = "data/admin_requests.txt"; // when|user|status|decidedBy|seen
 const char* BOOKINGS_FILE   = "data/tutor_bookings.txt";
 const char* TUTORS_FILE     = "data/tutors.txt";
 
@@ -154,6 +155,49 @@ bool isSuspendedIn(const vector<string>& list, const string& user) {
     return find(list.begin(), list.end(), user) != list.end();
 }
 
+// ------------------------------------------------------------ admin access requests
+struct AdminRequest {
+    string when, user, status = "PENDING", by, seen = "0"; // status: PENDING, APPROVED or DENIED
+};
+
+vector<AdminRequest> loadRequests() {
+    vector<AdminRequest> out;
+    for (const string& line : readLines(REQUESTS_FILE)) {
+        vector<string> f = split(line);
+        if (f.size() < 2) continue;
+        AdminRequest r;
+        r.when = f[0]; r.user = f[1];
+        if (f.size() > 2 && !f[2].empty()) r.status = f[2];
+        if (f.size() > 3) r.by = f[3];
+        if (f.size() > 4 && !f[4].empty()) r.seen = f[4];
+        out.push_back(r);
+    }
+    return out;
+}
+
+bool saveRequests(const vector<AdminRequest>& list) {
+    vector<string> lines;
+    for (const AdminRequest& r : list)
+        lines.push_back(r.when + "|" + r.user + "|" + r.status + "|" + r.by + "|" + r.seen);
+    return writeLinesAtomic(REQUESTS_FILE, lines);
+}
+
+// Closes any pending request of a user (used when an admin promotes them directly)
+void resolveRequests(const string& user, const string& status, const string& by) {
+    vector<AdminRequest> list = loadRequests();
+    bool changed = false;
+    for (AdminRequest& r : list)
+        if (r.user == user && r.status == "PENDING") { r.status = status; r.by = by; r.seen = "0"; changed = true; }
+    if (changed) saveRequests(list);
+}
+
+// Removes every request of a user (used when the account is deleted)
+void dropRequests(const string& user) {
+    vector<AdminRequest> list = loadRequests(), keep;
+    for (const AdminRequest& r : list) if (r.user != user) keep.push_back(r);
+    if (keep.size() != list.size()) saveRequests(keep);
+}
+
 // ------------------------------------------------------------ [1] view / search
 void viewUsers() {
     FmtGuard guard;
@@ -195,6 +239,7 @@ void changeRole(const Session& admin) {
     const string oldRole = rows[i][2];
     rows[i][2] = newRole;
     if (!saveUsers(rows)) { cout << "Could not save users.txt.\n"; return; }
+    if (newRole == "Admin") resolveRequests(target, "APPROVED", admin.username);
     audit(admin.username, "CHANGE_ROLE", target, oldRole + " -> " + newRole);
     cout << "[ok] " << target << " is now " << newRole << ".\n";
 }
@@ -236,6 +281,7 @@ void deleteAccount(const Session& admin) {
     vector<string> sus = loadSuspended();
     sus.erase(remove(sus.begin(), sus.end(), target), sus.end());
     writeLinesAtomic(SUSPENDED_FILE, sus);
+    dropRequests(target);
     audit(admin.username, "DELETE_ACCOUNT", target);
     cout << "[ok] Account '" << target << "' deleted.\n";
 }
@@ -260,35 +306,55 @@ void resetPassword(const Session& admin) {
     cout << "[ok] Password reset for " << rows[i][0] << ". Tell them to log in with the temporary password.\n";
 }
 
-// ------------------------------------------------------------ [6] adjust wallet
-void adjustWallet(Session& admin) {
-    vector<Row> rows = loadUsers();
-    int i = askUser(rows);
-    if (i < 0) return;
-    double old = strtod(rows[i][3].c_str(), nullptr);
-    cout << rows[i][0] << " wallet: " << money(old) << "\n";
+// ------------------------------------------------------------ [6] admin access requests
+void requestsMenu(const Session& admin) {
+    while (true) {
+        vector<AdminRequest> reqs = loadRequests();
+        vector<size_t> pending;
+        for (size_t k = 0; k < reqs.size(); ++k) if (reqs[k].status == "PENDING") pending.push_back(k);
 
-    string s = input::readLine("Amount (+ to add, - to deduct): ");
-    char* end = nullptr;
-    double amt = strtod(s.c_str(), &end);
-    if (s.empty() || *end != '\0' || !isfinite(amt) || amt == 0.0 || fabs(amt) > 100000.0) {
-        cout << "Invalid amount (must be a non-zero number up to 100000).\n"; return;
+        cout << "\n--- ADMIN ACCESS REQUESTS ---\n";
+        if (pending.empty()) { cout << "No pending requests.\n"; return; }
+        vector<Row> users = loadUsers();
+        for (size_t k = 0; k < pending.size(); ++k) {
+            const AdminRequest& r = reqs[pending[k]];
+            string role = "?";
+            for (const Row& u : users) if (u[0] == r.user) role = u[2];
+            cout << "  [" << (k + 1) << "] " << r.user << "  (current role: " << role << ")  requested on " << r.when << "\n";
+        }
+        int n = input::readMenuChoice("Request number (0 = back): ");
+        if (n == 0) return;
+        if (n < 1 || n > static_cast<int>(pending.size())) { if (n != input::INVALID) cout << "Invalid number.\n"; continue; }
+
+        const size_t idx = pending[static_cast<size_t>(n - 1)];
+        int ui = -1;
+        for (size_t u = 0; u < users.size(); ++u) if (users[u][0] == reqs[idx].user) ui = static_cast<int>(u);
+        if (ui < 0) {
+            cout << "That account no longer exists. Request removed.\n";
+            reqs.erase(reqs.begin() + static_cast<long>(idx));
+            saveRequests(reqs);
+            continue;
+        }
+
+        const string who = reqs[idx].user;
+        cout << "\n" << who << " wants to become an Admin.\n[1] Approve\n[2] Deny\n[0] Cancel\n";
+        int c = input::readMenuChoice();
+        if (c == 1) {
+            users[ui][2] = "Admin";
+            if (!saveUsers(users)) { cout << "Could not save users.txt.\n"; continue; }
+            reqs[idx].status = "APPROVED"; reqs[idx].by = admin.username; reqs[idx].seen = "0";
+            saveRequests(reqs);
+            audit(admin.username, "APPROVE_ADMIN", who);
+            cout << "[ok] " << who << " is now an Admin (they will see the result when they log in).\n";
+        } else if (c == 2) {
+            reqs[idx].status = "DENIED"; reqs[idx].by = admin.username; reqs[idx].seen = "0";
+            saveRequests(reqs);
+            audit(admin.username, "DENY_ADMIN", who);
+            cout << "[ok] Request from " << who << " denied.\n";
+        } else {
+            cout << "Cancelled.\n";
+        }
     }
-    amt = floor(amt * 100.0 + (amt < 0 ? -0.5 : 0.5)) / 100.0; // whole centavos
-    if (old + amt < 0.0) { cout << "That would make the balance negative. Cancelled.\n"; return; }
-    string reason = clean(input::readLine("Reason (required): "));
-    if (reason.empty()) { cout << "A reason is required. Cancelled.\n"; return; }
-
-    double updated = old + amt;
-    ostringstream o;
-    o << fixed << setprecision(2) << updated;
-    rows[i][3] = o.str();
-    if (!saveUsers(rows)) { cout << "Could not save users.txt.\n"; return; }
-    if (rows[i][0] == admin.username) admin.walletBalance = updated; // keep the live session in sync
-    ostringstream d;
-    d << fixed << setprecision(2) << (amt >= 0 ? "+" : "") << amt << " | " << reason;
-    audit(admin.username, "WALLET_ADJUST", rows[i][0], d.str());
-    cout << "[ok] " << rows[i][0] << " wallet is now " << money(updated) << ".\n";
 }
 
 // ------------------------------------------------------------ [7] statistics
@@ -334,7 +400,7 @@ void showStatistics() {
     cout << "\n--- SYSTEM STATISTICS ---\n";
     cout << "Users            : " << rows.size() << "  (Students " << perRole[0] << ", Tutors " << perRole[1]
          << ", Engineers " << perRole[2] << ", Admins " << perRole[3] << ")\n";
-    cout << "Suspended        : " << loadSuspended().size() << "\n";
+    cout << "Suspended        : " << loadSuspended().size() << "   Pending admin requests: " << pendingAdminRequests() << "\n";
     cout << "Money in wallets : " << money(totalWallet) << "\n";
     cout << "Tutors           : " << tutors.size() << "   Pending verifications: " << pendingVerif << "\n";
     cout << "Bookings         : " << bookings << "\n";
@@ -454,16 +520,56 @@ void showLatestAnnouncements(int count) {
     printAnnouncements(static_cast<size_t>(count));
 }
 
+bool submitAdminRequest(const string& username) {
+    vector<AdminRequest> list = loadRequests();
+    for (const AdminRequest& r : list) if (r.user == username && r.status == "PENDING") return true; // already waiting
+    AdminRequest r;
+    r.when = stamp(); r.user = clean(username);
+    list.push_back(r);
+    return saveRequests(list);
+}
+
+int pendingAdminRequests() {
+    int n = 0;
+    for (const AdminRequest& r : loadRequests()) if (r.status == "PENDING") ++n;
+    return n;
+}
+
+void showLoginNotices(const Session& s) {
+    showLatestAnnouncements(3);
+
+    if (s.role == "Admin") {
+        int n = pendingAdminRequests();
+        if (n > 0) cout << "\n*** " << n << " admin access request(s) waiting for your approval. Open the Admin Panel, option [6]. ***\n";
+    }
+
+    vector<AdminRequest> reqs = loadRequests();
+    bool changed = false;
+    for (AdminRequest& r : reqs) {
+        if (r.user != s.username) continue;
+        if (r.status == "PENDING") {
+            cout << "\nYour request to become an Admin is still waiting for approval.\n";
+        } else if (r.seen != "1") {
+            cout << "\nYour request to become an Admin was " << r.status << " by " << r.by << ".\n";
+            r.seen = "1";
+            changed = true;
+        }
+    }
+    if (changed) saveRequests(reqs);
+}
+
 void runAdminPanel(Session& admin) {
     if (admin.role != "Admin") { cout << "Access denied: Admin role required.\n"; return; }
     bool running = true;
     while (running) {
+        int waiting = pendingAdminRequests();
         cout << "\n==============================================\n";
         cout << "  ADMIN PANEL  -  " << admin.username << "\n";
         cout << "  Platform commission: " << commissionText() << " of every tutor booking\n";
         cout << "==============================================\n";
         cout << "[1]  View / search users\n[2]  Change a user's role\n[3]  Suspend / reactivate an account\n"
-             << "[4]  Delete an account\n[5]  Reset a user's password\n[6]  Adjust wallet balance\n"
+             << "[4]  Delete an account\n[5]  Reset a user's password\n"
+             << "[6]  Admin access requests" << (waiting > 0 ? "  (" + to_string(waiting) + " waiting)" : string("")) << "\n"
              << "[7]  System statistics & commission earned\n[8]  Audit log\n[9]  Announcements\n"
              << "[10] Set commission rate\n[0]  Back to Dashboard\n";
         switch (input::readMenuChoice()) {
@@ -472,7 +578,7 @@ void runAdminPanel(Session& admin) {
             case 3:  toggleSuspend(admin); break;
             case 4:  deleteAccount(admin); break;
             case 5:  resetPassword(admin); break;
-            case 6:  adjustWallet(admin); break;
+            case 6:  requestsMenu(admin); break;
             case 7:  showStatistics(); break;
             case 8:  viewAudit(); break;
             case 9:  announcementsMenu(admin); break;

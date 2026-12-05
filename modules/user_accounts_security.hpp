@@ -16,13 +16,14 @@ struct Session {
 // AUTH & SECURITY: Initializes data directory and default user/profile records
 void initAuthFiles();
 
-// AUTH & SECURITY: Registers a new account with password encoding, role selection, and profile info
+// AUTH & SECURITY: Registers a new account with password encoding, role selection, and profile info.
+// Choosing Admin sends an approval request to the existing admins (the very first account becomes Admin).
 bool registerUser();
 
 // AUTH & SECURITY: Authenticates credentials and verifies a 6-digit MFA code written to data/mfa_inbox.txt
 bool loginUser(Session& activeSession);
 
-// AUTH & PROFILES: Views or edits user profile, privacy controls, and encryption status
+// AUTH & PROFILES: Views or edits profile, privacy, password and username
 void manageProfileAndPrivacy(Session& activeSession);
 
 // AUTH & PROFILES: Helper to update a user's wallet balance in data/users.txt
@@ -34,6 +35,7 @@ bool saveSessionProfile(const Session& s);
 // AUTH & SECURITY: Displays user account summary for Admin role
 void viewAllUsersAdmin();
 
+// AUTH & SECURITY: Encodes a password exactly like registerUser/loginUser do (used by the admin password reset)
 std::string encodePassword(const std::string& plain);
 
 #endif // End of AUTH_H
